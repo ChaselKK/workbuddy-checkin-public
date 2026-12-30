@@ -1,0 +1,54 @@
+name: WorkBuddy 令牌到期提醒
+
+# ─────────────────────────────────────────────────────────────
+#  在 WB_REFRESH_TOKEN 到期前 14 / 7 / 3 / 1 天通过微信推送续期提醒
+#  到期日维护在 .github/token-expiry.txt；续期后请同步更新该日期
+# ─────────────────────────────────────────────────────────────
+
+on:
+  schedule:
+    # 北京时间每天 09:00 检查一次是否进入提醒窗口
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: '忽略日期，立即发送一条测试提醒'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    name: 到期提醒检查与微信推送
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    env:
+      SERVERCHAN_SENDKEY: ${{ secrets.SERVERCHAN_SENDKEY }}
+      WECOM_WEBHOOK: ${{ secrets.WECOM_WEBHOOK }}
+      PUSHPLUS_TOKEN: ${{ secrets.PUSHPLUS_TOKEN }}
+      BARK_URL: ${{ secrets.BARK_URL }}
+
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 生成推送配置（可选）
+        run: |
+          python scripts/gen_notify_config.py "$HOME/.workbuddy/scripts/notify_config.json"
+
+      - name: 检查到期日并按需推送提醒
+        run: |
+          ARGS=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.force }}" = "true" ]; then
+            ARGS="--force"
+          fi
+          python scripts/token_reminder.py $ARGS
